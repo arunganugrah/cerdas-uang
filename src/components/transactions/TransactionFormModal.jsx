@@ -70,6 +70,7 @@ export default function TransactionFormModal({ onClose, prefill = null }) {
   const handleSubmit = async () => {
     if (!amount || isNaN(Number(amount))) return toast.error('Masukkan nominal yang valid')
     if (!accountId) return toast.error('Pilih akun')
+    if (type !== 'transfer' && !categoryId) return toast.error('Pilih kategori dulu agar masuk ke budget')
     if (type === 'transfer' && !toAccountId) return toast.error('Pilih akun tujuan')
 
     setSaving(true)

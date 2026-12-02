@@ -2,6 +2,26 @@
 @tailwind components;
 @tailwind utilities;
 
+:root {
+  --cu-bg: 248 250 252;
+  --cu-surface: 255 255 255;
+  --cu-card: 255 255 255;
+  --cu-border: 226 232 240;
+  --cu-muted: 148 163 184;
+  --cu-text: 15 23 42;
+  --cu-subtext: 71 85 105;
+}
+
+.dark {
+  --cu-bg: 15 23 42;
+  --cu-surface: 30 41 59;
+  --cu-card: 30 41 59;
+  --cu-border: 51 65 85;
+  --cu-muted: 100 116 139;
+  --cu-text: 241 245 249;
+  --cu-subtext: 148 163 184;
+}
+
 @layer base {
   :root {
     --safe-top: env(safe-area-inset-top);

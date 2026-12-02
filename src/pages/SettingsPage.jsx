@@ -7,6 +7,7 @@ import toast from 'react-hot-toast'
 import localDB from '../db'
 import { pushAllLocal } from '../utils/sync'
 import CategoryManager from '../components/settings/CategoryManager'
+import { useNavigate } from 'react-router-dom'
 
 export default function SettingsPage() {
   const { user, setUser, theme, toggleTheme, syncData, fullSyncFromCloud, loadAllData } = useStore()

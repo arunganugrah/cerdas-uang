@@ -82,7 +82,7 @@ function App() {
 
   return (
     <>
-      <div className={`min-h-screen bg-cu-bg ${theme === 'light' ? 'bg-slate-50 text-slate-900' : ''}`}>
+      <div className="min-h-screen bg-cu-bg text-cu-text">
         <Routes>
           <Route path="/auth" element={<AuthPage />} />
           <Route path="/" element={<Layout />}>

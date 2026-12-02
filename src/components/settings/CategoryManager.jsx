@@ -10,7 +10,9 @@ export default function CategoryManager() {
   const [form, setForm] = useState(null)
   const [editId, setEditId] = useState(null)
 
-  const custom = categories.filter(c => String(c.id).startsWith('cat_'))
+  const isCustom = (c) => String(c.id).startsWith('cat_')
+  const list = categories.filter(c => !c.parentId).flatMap(p => [p, ...categories.filter(c => c.parentId === p.id)])
+  const lockStruct = !!editId && !String(editId).startsWith('cat_')
   const parents = categories.filter(c => !c.parentId && c.type === form?.type)
 
   const close = () => { setForm(null); setEditId(null) }
@@ -33,20 +35,19 @@ export default function CategoryManager() {
   return (
     <div className="space-y-2">
       <div className="flex items-center justify-between px-1">
-        <div className="text-cu-muted text-xs font-medium uppercase tracking-wider">Kategori Saya</div>
+        <div className="text-cu-muted text-xs font-medium uppercase tracking-wider">Kategori</div>
         <button onClick={() => { setEditId(null); setForm(EMPTY) }} className="text-emerald-400 text-xs flex items-center gap-1"><Plus size={13} /> Tambah</button>
       </div>
       <div className="card divide-y divide-cu-border/50">
-        {custom.length === 0 && <div className="p-4 text-cu-muted text-xs text-center">Belum ada kategori buatan sendiri</div>}
-        {custom.map(c => (
-          <div key={c.id} className="flex items-center gap-3 px-4 py-3">
+        {list.map(c => (
+          <div key={c.id} className={`flex items-center gap-3 px-4 py-3 ${c.parentId ? 'pl-10' : ''}`}>
             <span className="text-xl">{c.icon}</span>
             <div className="flex-1 min-w-0">
               <div className="text-cu-text text-sm truncate">{c.name}</div>
-              <div className="text-cu-muted text-xs">{c.type === 'expense' ? 'Keluar' : 'Masuk'}{c.parentId ? ' · sub-kategori' : ''}</div>
+              <div className="text-cu-muted text-xs">{c.type === 'expense' ? 'Keluar' : c.type === 'income' ? 'Masuk' : 'Alokasi'}{c.parentId ? ' · sub-kategori' : ''}</div>
             </div>
             <button onClick={() => { setEditId(c.id); setForm({ ...EMPTY, ...c, parentId: c.parentId || '' }) }} className="p-2 text-cu-muted hover:text-emerald-500"><Edit3 size={15} /></button>
-            <button onClick={() => remove(c)} className="p-2 text-cu-muted hover:text-rose-500"><Trash2 size={15} /></button>
+            {isCustom(c) && <button onClick={() => remove(c)} className="p-2 text-cu-muted hover:text-rose-500"><Trash2 size={15} /></button>}
           </div>
         ))}
       </div>
@@ -63,12 +64,13 @@ export default function CategoryManager() {
             <div className="flex gap-2">
               <input className="input-field w-20 text-center" value={form.icon} onChange={e => setForm(f => ({ ...f, icon: e.target.value }))} />
               <input type="color" className="h-12 w-16 rounded-xl bg-transparent" value={form.color} onChange={e => setForm(f => ({ ...f, color: e.target.value }))} />
-              <select className="input-field" value={form.type} onChange={e => setForm(f => ({ ...f, type: e.target.value, parentId: '' }))}>
+              <select disabled={lockStruct} className="input-field" value={form.type} onChange={e => setForm(f => ({ ...f, type: e.target.value, parentId: '' }))}>
                 <option value="expense">Keluar</option>
                 <option value="income">Masuk</option>
+                <option value="saving">Alokasi</option>
               </select>
             </div>
-            <select className="input-field" value={form.parentId} onChange={e => setForm(f => ({ ...f, parentId: e.target.value }))}>
+            <select disabled={lockStruct} className="input-field" value={form.parentId} onChange={e => setForm(f => ({ ...f, parentId: e.target.value }))}>
               <option value="">Kategori utama (tanpa induk)</option>
               {parents.filter(p => p.id !== editId).map(p => <option key={p.id} value={p.id}>{p.icon} {p.name}</option>)}
             </select>
