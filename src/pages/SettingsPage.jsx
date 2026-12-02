@@ -5,11 +5,13 @@ import { signInWithPopup, signOut } from 'firebase/auth'
 import { Moon, Sun, Bell, Download, Upload, Trash2, ChevronRight, Shield, User, Globe, PieChart, BarChart3, FileText, Zap } from 'lucide-react'
 import toast from 'react-hot-toast'
 import localDB from '../db'
-import { useNavigate } from 'react-router-dom'
+import { pushAllLocal } from '../utils/sync'
+import CategoryManager from '../components/settings/CategoryManager'
 
 export default function SettingsPage() {
   const { user, setUser, theme, toggleTheme, syncData, fullSyncFromCloud, loadAllData } = useStore()
-  const [notifEnabled, setNotifEnabled] = useState(Notification.permission === 'granted')
+    const notifSupported = typeof Notification !== 'undefined'
+  const [notifEnabled, setNotifEnabled] = useState(notifSupported && Notification.permission === 'granted')
   const navigate = useNavigate()
 
   const handleGoogleLogin = async () => {
@@ -30,7 +32,8 @@ export default function SettingsPage() {
     toast.success('Berhasil keluar')
   }
 
-  const handleEnableNotif = async () => {
+    const handleEnableNotif = async () => {
+    if (!notifSupported) return toast.error('Browser ini belum mendukung notifikasi. Install aplikasi dulu (Add to Home Screen).')
     const perm = await Notification.requestPermission()
     if (perm === 'granted') {
       setNotifEnabled(true)
@@ -172,6 +175,8 @@ export default function SettingsPage() {
           Notifikasi untuk peringatan budget, tagihan jatuh tempo, dan review bulanan.
         </div>
       </Section>
+
+<CategoryManager />
 
       <Section title="Data & Backup">
         <MenuItem icon={Download} label="Export Backup (JSON)" onClick={handleExportBackup} />

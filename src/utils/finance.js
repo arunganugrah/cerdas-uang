@@ -247,3 +247,25 @@ export function generateMonthlyReview(transactions, budgets, goals, previousMont
 
   return lines.join('\n')
 }
+// ============================================================
+// HITUNG PEMAKAIAN BUDGET DARI TRANSAKSI
+// ============================================================
+export function computeBudgetSpent(budget, transactions, categories) {
+  const now = new Date()
+  const ids = new Set([
+    budget.categoryId,
+    ...categories.filter(c => c.parentId === budget.categoryId).map(c => c.id),
+  ])
+  return transactions
+    .filter(t => {
+      if (t.type !== 'expense' || !ids.has(t.categoryId)) return false
+      const d = new Date(t.date)
+      if (d.getFullYear() !== now.getFullYear()) return false
+      return budget.period === 'yearly' ? true : d.getMonth() === now.getMonth()
+    })
+    .reduce((s, t) => s + t.amount, 0)
+}
+
+export function withSpent(budgets, transactions, categories) {
+  return budgets.map(b => ({ ...b, spent: computeBudgetSpent(b, transactions, categories) }))
+}

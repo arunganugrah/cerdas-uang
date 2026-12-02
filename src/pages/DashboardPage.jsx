@@ -4,6 +4,7 @@ import { formatRupiah, formatDate, relativeDate } from '../utils/nlp'
 import { TrendingUp, TrendingDown, ArrowLeftRight, Bell, ChevronRight, Zap, Target, Award } from 'lucide-react'
 import { useNavigate } from 'react-router-dom'
 import { startOfMonth } from 'date-fns'
+import { withSpent } from '../utils/finance'
 import HealthScoreCard from '../components/charts/HealthScoreCard'
 import CashflowMiniChart from '../components/charts/CashflowMiniChart'
 import NotificationPanel from '../components/layout/NotificationPanel'
@@ -24,7 +25,7 @@ export default function DashboardPage() {
   const recent = transactions.slice(0, 5)
 
   // Budget alerts
-  const budgetAlerts = budgets.filter(b => b.amount > 0 && (b.spent || 0) / b.amount >= 0.8)
+    const budgetAlerts = withSpent(budgets, transactions, categories).filter(b => b.amount > 0 && (b.spent || 0) / b.amount >= 0.8)
   const goalNear = goals.filter(g => !g.isCompleted && g.target > 0 && (g.saved || 0) / g.target >= 0.9)
 
   const notifCount = budgetAlerts.length + goalNear.length

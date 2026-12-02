@@ -5,6 +5,7 @@ import { onAuthStateChanged } from 'firebase/auth'
 import { auth } from './firebase'
 import { useStore } from './stores/useStore'
 import { useFCM } from './hooks/useFCM'
+import { startRealtimeSync } from "./utils/sync"
 
 import Layout from './components/layout/Layout'
 import AuthPage from './pages/AuthPage'
@@ -24,17 +25,19 @@ function App() {
   useFCM(user?.uid)
 
   useEffect(() => {
+    let stopRealtime = null
     const unsub = onAuthStateChanged(auth, (firebaseUser) => {
       setUser(firebaseUser)
+      if (stopRealtime) { stopRealtime(); stopRealtime = null }
       if (firebaseUser) {
         loadAllData()
         syncData()
+        stopRealtime = startRealtimeSync(firebaseUser.uid, () => loadAllData())
       } else {
-        // Load local data even without auth
         loadAllData()
       }
     })
-    return unsub
+    return () => { unsub(); if (stopRealtime) stopRealtime() }
   }, [])
 
   // Apply theme

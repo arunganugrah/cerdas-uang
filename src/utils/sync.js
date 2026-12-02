@@ -1,5 +1,5 @@
 import { db } from '../firebase'
-import { collection, doc, setDoc, deleteDoc, getDocs, query, where, orderBy, writeBatch, serverTimestamp } from 'firebase/firestore'
+import { collection, doc, setDoc, deleteDoc, getDocs, onSnapshot, query, where, orderBy, writeBatch, serverTimestamp } from 'firebase/firestore'
 import localDB from '../db'
 
 const COLLECTIONS = ['transactions', 'accounts', 'categories', 'budgets', 'goals', 'goalDeposits', 'templates', 'tags', 'settings']
@@ -48,88 +48,13 @@ export async function processSyncQueue(userId) {
     await batch.commit()
     await localDB.syncQueue.bulkDelete(processedIds)
     // Mark local records as synced
-    await localDB.transactions.where('synced').equals(false).modify({ synced: true })
-    await localDB.accounts.where('synced').equals(false).modify({ synced: true })
+    await localDB.transactions.filter(t => t.synced === false).modify({ synced: true })
+    await localDB.accounts.filter(a => a.synced === false).modify({ synced: true })
     return { synced: processedIds.length, failed }
   } catch (e) {
     console.error('Sync batch failed:', e)
     return { synced: 0, failed: queue.length }
   }
-}
-
-// ============================================================
-// PUSH LOCAL → FIRESTORE
-// ============================================================
-export async function pushTransaction(userId, transaction) {
-  const id = transaction.id || `txn_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`
-  const data = { ...transaction, id, updatedAt: Date.now() }
-
-  // Always save locally first
-  await localDB.transactions.put({ ...data, synced: false })
-
-  // Try Firebase, otherwise queue
-  if (navigator.onLine) {
-    try {
-      await setDoc(doc(db, `users/${userId}/transactions`, id), { ...data, syncedAt: serverTimestamp() })
-      await localDB.transactions.update(id, { synced: true })
-    } catch {
-      await queueSync('transactions', id, 'set', data)
-    }
-  } else {
-    await queueSync('transactions', id, 'set', data)
-  }
-  return id
-}
-
-export async function pushAccount(userId, account) {
-  const id = account.id || `acc_${Date.now()}`
-  const data = { ...account, id, updatedAt: Date.now() }
-
-  await localDB.accounts.put({ ...data, synced: false })
-
-  if (navigator.onLine) {
-    try {
-      await setDoc(doc(db, `users/${userId}/accounts`, id), data, { merge: true })
-      await localDB.accounts.update(id, { synced: true })
-    } catch {
-      await queueSync('accounts', id, 'set', data)
-    }
-  } else {
-    await queueSync('accounts', id, 'set', data)
-  }
-  return id
-}
-
-export async function pushBudget(userId, budget) {
-  const id = budget.id || `bud_${Date.now()}`
-  const data = { ...budget, id, updatedAt: Date.now() }
-  await localDB.budgets.put({ ...data, synced: false })
-  if (navigator.onLine) {
-    try {
-      await setDoc(doc(db, `users/${userId}/budgets`, id), data, { merge: true })
-    } catch {
-      await queueSync('budgets', id, 'set', data)
-    }
-  } else {
-    await queueSync('budgets', id, 'set', data)
-  }
-  return id
-}
-
-export async function pushGoal(userId, goal) {
-  const id = goal.id || `goal_${Date.now()}`
-  const data = { ...goal, id, updatedAt: Date.now() }
-  await localDB.goals.put({ ...data, synced: false })
-  if (navigator.onLine) {
-    try {
-      await setDoc(doc(db, `users/${userId}/goals`, id), data, { merge: true })
-    } catch {
-      await queueSync('goals', id, 'set', data)
-    }
-  } else {
-    await queueSync('goals', id, 'set', data)
-  }
-  return id
 }
 
 // ============================================================
@@ -159,17 +84,89 @@ export async function pullFromFirestore(userId) {
 }
 
 // ============================================================
-// DELETE WITH SYNC
+// REALTIME: dengarkan perubahan dari perangkat lain
 // ============================================================
-export async function deleteTransaction(userId, transactionId) {
-  await localDB.transactions.delete(transactionId)
-  if (navigator.onLine) {
-    try {
-      await deleteDoc(doc(db, `users/${userId}/transactions`, transactionId))
-    } catch {
-      await queueSync('transactions', transactionId, 'delete', null)
+export function startRealtimeSync(userId, onChange) {
+  const cols = ['transactions', 'accounts', 'categories', 'budgets', 'goals', 'goalDeposits']
+  let timer = null
+  const notify = () => { clearTimeout(timer); timer = setTimeout(onChange, 300) }
+
+  const unsubs = cols.map(col =>
+    onSnapshot(collection(db, `users/${userId}/${col}`), async (snap) => {
+      let changed = false
+      for (const change of snap.docChanges()) {
+        if (change.doc.metadata.hasPendingWrites) continue // abaikan tulisan dari perangkat ini
+        const table = localDB[col]
+        if (!table) continue
+        if (change.type === 'removed') {
+          await table.delete(change.doc.id)
+          changed = true
+        } else {
+          const { syncedAt, ...remote } = change.doc.data()
+          const local = await table.get(change.doc.id)
+          if (!local || (remote.updatedAt || 0) >= (local.updatedAt || 0)) {
+            await table.put({ ...remote, synced: true })
+            changed = true
+          }
+        }
+      }
+      if (changed) notify()
+    }, (err) => console.error('Realtime sync error:', col, err))
+  )
+
+  return () => unsubs.forEach(u => u())
+}
+// ============================================================
+// GENERIC PUSH / DELETE (dipakai semua koleksi)
+// ============================================================
+const DERIVED_FIELDS = ['spent', 'saved'] // dihitung ulang, jangan disimpan
+
+
+// Sekali jalan: kirim SEMUA data lokal ke cloud (jalankan dari perangkat yang datanya paling lengkap)
+export async function pushAllLocal(userId) {
+  for (const col of ['transactions', 'accounts', 'budgets', 'goals', 'goalDeposits', 'categories']) {
+    let items = await localDB[col].toArray()
+    if (col === 'categories') items = items.filter(c => String(c.id).startsWith('cat_')) // hanya kategori buatan sendiri
+    for (const item of items) {
+      const { synced, spent, saved, ...rest } = item
+      await setDoc(
+        doc(db, `users/${userId}/${col}`, item.id),
+        { ...rest, updatedAt: rest.updatedAt || Date.now() },
+        { merge: true }
+      )
     }
-  } else {
-    await queueSync('transactions', transactionId, 'delete', null)
   }
 }
+export async function pushRecord(userId, col, record) {
+  const id = record.id
+  const data = { ...record, id, updatedAt: Date.now() }
+  ;['spent', 'saved'].forEach(k => delete data[k]) // dihitung ulang, jangan disimpan
+
+  await localDB[col].put({ ...data, synced: false })
+
+  if (userId && userId !== 'local') {
+    // TANPA await: SDK menyimpan di antrean offline dan mengirim saat online
+    setDoc(doc(db, `users/${userId}/${col}`, id), { ...data, syncedAt: serverTimestamp() }, { merge: true })
+      .then(() => localDB[col].update(id, { synced: true }))
+      .catch(() => queueSync(col, id, 'set', data))
+  } else {
+    await queueSync(col, id, 'set', data) // belum login: dikirim saat login
+  }
+  return id
+}
+
+export async function deleteRecord(userId, col, id) {
+  await localDB[col].delete(id)
+  if (userId && userId !== 'local') {
+    deleteDoc(doc(db, `users/${userId}/${col}`, id)).catch(() => queueSync(col, id, 'delete', null))
+  } else {
+    await queueSync(col, id, 'delete', null)
+  }
+}
+
+export const pushTransaction = (u, t) =>
+  pushRecord(u, 'transactions', { ...t, id: t.id || `txn_${Date.now()}_${Math.random().toString(36).slice(2, 7)}` })
+export const pushAccount = (u, a) => pushRecord(u, 'accounts', { ...a, id: a.id || `acc_${Date.now()}` })
+export const pushBudget = (u, b) => pushRecord(u, 'budgets', { ...b, id: b.id || `bud_${Date.now()}` })
+export const pushGoal = (u, g) => pushRecord(u, 'goals', { ...g, id: g.id || `goal_${Date.now()}` })
+export const deleteTransaction = (u, id) => deleteRecord(u, 'transactions', id)

@@ -1,8 +1,8 @@
 import { create } from 'zustand'
 import { persist } from 'zustand/middleware'
 import localDB, { seedDefaultData } from '../db'
-import { pushTransaction, pushAccount, pushBudget, pushGoal, pullFromFirestore, processSyncQueue, deleteTransaction } from '../utils/sync'
-import { calculateHealthScore, predictCashflow, generateMonthlyReview } from '../utils/finance'
+import { pushTransaction, pushAccount, pushBudget, pushGoal, pullFromFirestore, processSyncQueue, deleteTransaction, pushRecord, deleteRecord } from '../utils/sync'
+import { calculateHealthScore, predictCashflow, generateMonthlyReview, withSpent } from '../utils/finance'
 import { startOfMonth, subMonths } from 'date-fns'
 
 export const useStore = create(
@@ -55,14 +55,7 @@ export const useStore = create(
         // Calculate budget spending
         const now = new Date()
         const monthStart = startOfMonth(now).getTime()
-        const budgetsWithSpent = budgets.map(b => {
-          const spent = transactions.filter(t =>
-            t.type === 'expense' &&
-            t.categoryId === b.categoryId &&
-            new Date(t.date).getTime() >= monthStart
-          ).reduce((s, t) => s + t.amount, 0)
-          return { ...b, spent }
-        })
+        const budgetsWithSpent = withSpent(budgets, transactions, categories)
 
         // Calculate goal savings
         const goalsWithSaved = goals.map(g => {
@@ -96,8 +89,8 @@ export const useStore = create(
 
       editTransaction: async (id, updates) => {
         const { user } = get()
-        await localDB.transactions.update(id, updates)
-        await pushTransaction(user?.uid || 'local', { id, ...updates })
+        const existing = await localDB.transactions.get(id)
+        await pushTransaction(user?.uid || 'local', { ...existing, ...updates, id })
         set(s => ({ transactions: s.transactions.map(t => t.id === id ? { ...t, ...updates } : t) }))
         get().refreshDerivedData()
       },
@@ -122,16 +115,18 @@ export const useStore = create(
         const acc = get().accounts.find(a => a.id === accountId)
         if (!acc) return
         const newBalance = (acc.balance || 0) + delta
-        await localDB.accounts.update(accountId, { balance: newBalance })
+        await pushRecord(get().user?.uid || 'local', 'accounts', { ...acc, balance: newBalance })
         set(s => ({ accounts: s.accounts.map(a => a.id === accountId ? { ...a, balance: newBalance } : a) }))
       },
 
       archiveAccount: async (id) => {
-        await localDB.accounts.update(id, { isArchived: true })
+        const accA = get().accounts.find(a => a.id === id)
+        await pushRecord(get().user?.uid || 'local', 'accounts', { ...accA, isArchived: true })
         set(s => ({ accounts: s.accounts.map(a => a.id === id ? { ...a, isArchived: true } : a) }))
       },
       updateAccount: async (id, updates) => {
-        await localDB.accounts.update(id, updates)
+        const accU = get().accounts.find(a => a.id === id)
+        await pushRecord(get().user?.uid || 'local', 'accounts', { ...accU, ...updates })
         set(s => ({
           accounts: s.accounts.map(a => a.id === id ? { ...a, ...updates } : a)
         }))
@@ -150,14 +145,15 @@ export const useStore = create(
         return id
       },
       updateBudget: async (id, updates) => {
-        await localDB.budgets.update(id, updates)
+        const bud = get().budgets.find(b => b.id === id)
+        await pushRecord(get().user?.uid || 'local', 'budgets', { ...bud, ...updates })
         set(s => ({
           budgets: s.budgets.map(b => b.id === id ? { ...b, ...updates } : b)
         }))
       },
 
       deleteBudget: async (id) => {
-        await localDB.budgets.delete(id)
+        await deleteRecord(get().user?.uid || 'local', 'budgets', id)
         set(s => ({ budgets: s.budgets.filter(b => b.id !== id) }))
       },
 
@@ -171,23 +167,25 @@ export const useStore = create(
 
       depositToGoal: async (goalId, amount, note) => {
         const deposit = { id: `dep_${Date.now()}`, goalId, amount, note, date: new Date().toISOString() }
-        await localDB.goalDeposits.add(deposit)
+        await pushRecord(get().user?.uid || 'local', 'goalDeposits', deposit)
         set(s => ({
           goals: s.goals.map(g => g.id === goalId ? { ...g, saved: (g.saved || 0) + amount } : g),
           goalDeposits: [...s.goalDeposits, deposit]
         }))
       },
       updateGoal: async (id, updates) => {
-        await localDB.goals.update(id, updates)
+        const goal = get().goals.find(g => g.id === id)
+        await pushRecord(get().user?.uid || 'local', 'goals', { ...goal, ...updates })
         set(s => ({
           goals: s.goals.map(g => g.id === id ? { ...g, ...updates } : g)
         }))
       },
 
       deleteGoal: async (id) => {
-        await localDB.goals.delete(id)
-        // Hapus juga deposit terkait
-        await localDB.goalDeposits.where('goalId').equals(id).delete()
+        const uid = get().user?.uid || 'local'
+        const deps = await localDB.goalDeposits.where('goalId').equals(id).toArray()
+        for (const d of deps) await deleteRecord(uid, 'goalDeposits', d.id)
+        await deleteRecord(uid, 'goals', id)
         set(s => ({
           goals: s.goals.filter(g => g.id !== id),
           goalDeposits: s.goalDeposits.filter(d => d.goalId !== id)
@@ -217,8 +215,24 @@ export const useStore = create(
       // ─── CATEGORIES ──────────────────────────────────────
       addCategory: async (catData) => {
         const id = `cat_${Date.now()}`
-        await localDB.categories.put({ ...catData, id, synced: false })
+        await pushRecord(get().user?.uid || 'local', 'categories', { ...catData, id })
         set(s => ({ categories: [...s.categories, { ...catData, id }] }))
+      },
+
+      updateCategory: async (id, updates) => {
+        const cat = get().categories.find(c => c.id === id)
+        if (!cat) return
+        await pushRecord(get().user?.uid || 'local', 'categories', { ...cat, ...updates })
+        set(s => ({ categories: s.categories.map(c => c.id === id ? { ...c, ...updates } : c) }))
+      },
+
+      deleteCategory: async (id) => {
+        const { categories, transactions, budgets } = get()
+        if (categories.some(c => c.parentId === id)) throw new Error('Masih punya sub-kategori')
+        if (transactions.some(t => t.categoryId === id) || budgets.some(b => b.categoryId === id))
+          throw new Error('Masih dipakai transaksi/budget')
+        await deleteRecord(get().user?.uid || 'local', 'categories', id)
+        set(s => ({ categories: s.categories.filter(c => c.id !== id) }))
       },
 
       // ─── DERIVED DATA ─────────────────────────────────────
@@ -227,7 +241,8 @@ export const useStore = create(
       monthlyReview: null,
 
       refreshDerivedData: () => {
-        const { transactions, accounts, budgets, goals } = get()
+        const { transactions, accounts, budgets: rawBudgets, goals, categories } = get()
+        const budgets = withSpent(rawBudgets, transactions, categories)
         const now = new Date()
         const prevMonthStart = startOfMonth(subMonths(now, 1))
         const prevMonthEnd = startOfMonth(now)

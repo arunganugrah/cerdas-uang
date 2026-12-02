@@ -11,18 +11,18 @@ export default {
           600: '#059669', 700: '#047857', 800: '#065f46', 900: '#064e3b'
         },
         cu: {
-  bg: '#f8fafc',
-  surface: '#ffffff',
-  card: '#ffffff',
-  border: '#e2e8f0',
-  muted: '#94a3b8',
-  text: '#0f172a',
-  subtext: '#475569',
-  income: '#059669',
-  expense: '#e11d48',
-  transfer: '#2563eb',
-  accent: '#10b981'
-}
+          bg: 'rgb(var(--cu-bg) / <alpha-value>)',
+          surface: 'rgb(var(--cu-surface) / <alpha-value>)',
+          card: 'rgb(var(--cu-card) / <alpha-value>)',
+          border: 'rgb(var(--cu-border) / <alpha-value>)',
+          muted: 'rgb(var(--cu-muted) / <alpha-value>)',
+          text: 'rgb(var(--cu-text) / <alpha-value>)',
+          subtext: 'rgb(var(--cu-subtext) / <alpha-value>)',
+          income: '#059669',
+          expense: '#e11d48',
+          transfer: '#2563eb',
+          accent: '#10b981'
+        }
       },
       fontFamily: {
         sans: ['Plus Jakarta Sans', 'system-ui', 'sans-serif'],

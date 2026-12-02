@@ -1,4 +1,5 @@
-import { useState } from 'react'
+import { useState, useMemo } from 'react'
+import { withSpent } from '../utils/finance'
 import { useStore } from '../stores/useStore'
 import { formatRupiah } from '../utils/nlp'
 import { Plus, X, Target, Edit3, Trash2 } from 'lucide-react'
@@ -7,7 +8,8 @@ import { id as idLocale } from 'date-fns/locale'
 import toast from 'react-hot-toast'
 
 export default function BudgetPage() {
-  const { budgets, categories, addBudget, updateBudget, deleteBudget } = useStore()
+    const { budgets: rawBudgets, transactions, categories, addBudget, updateBudget, deleteBudget } = useStore()
+  const budgets = useMemo(() => withSpent(rawBudgets, transactions, categories), [rawBudgets, transactions, categories])
   const [showAdd, setShowAdd] = useState(false)
   const [period, setPeriod] = useState('monthly')
   const [form, setForm] = useState({ categoryId: '', amount: '', period: 'monthly', rollover: false })
@@ -210,11 +212,8 @@ export default function BudgetPage() {
           </div>
         </div>
       )}
-    </div>
-  )
-  {/* Edit Budget Modal */}
-{editBudget && editForm && (
-  <div className="fixed inset-0 z-50 flex items-end justify-center">
+      {/* Edit Budget Modal */}
+{editBudget && editForm && (  <div className="fixed inset-0 z-50 flex items-end justify-center">
     <div className="absolute inset-0 bg-black/60 backdrop-blur-sm"
       onClick={() => { setEditBudget(null); setEditForm(null) }} />
     <div className="relative w-full max-w-lg bg-cu-surface rounded-t-3xl border border-cu-border p-6 animate-slide-up">
@@ -269,4 +268,6 @@ export default function BudgetPage() {
     </div>
   </div>
 )}
+    </div>
+  )
 }
