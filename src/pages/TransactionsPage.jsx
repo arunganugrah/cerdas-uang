@@ -5,6 +5,7 @@ import { Search, Filter, List, Calendar, Grid, ChevronDown, X, Trash2, Edit3 } f
 import { format, startOfMonth, endOfMonth, eachDayOfInterval, isSameDay, isSameMonth } from 'date-fns'
 import { id as idLocale } from 'date-fns/locale'
 import TransactionFormModal from '../components/transactions/TransactionFormModal'
+import EditTransactionModal from '../components/transactions/EditTransactionModal'
 import toast from 'react-hot-toast'
 
 const VIEWS = [
@@ -265,7 +266,7 @@ export default function TransactionsPage() {
         )}
       </div>
 
-      {editTxn && <TransactionFormModal prefill={editTxn} onClose={() => setEditTxn(null)} />}
+      {editTxn && <EditTransactionModal txn={editTxn} onClose={() => setEditTxn(null)} />}
     </div>
   )
 }

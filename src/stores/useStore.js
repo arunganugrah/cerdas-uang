@@ -91,6 +91,15 @@ export const useStore = create(
         const { user } = get()
         const existing = await localDB.transactions.get(id)
         await pushTransaction(user?.uid || 'local', { ...existing, ...updates, id })
+        if (updates.amount !== undefined && updates.amount !== existing.amount) {
+          const diff = updates.amount - existing.amount
+          if (existing.type === 'expense') await get().updateAccountBalance(existing.accountId, -diff)
+          else if (existing.type === 'income') await get().updateAccountBalance(existing.accountId, diff)
+          else if (existing.type === 'transfer') {
+            await get().updateAccountBalance(existing.fromAccountId, -diff)
+            await get().updateAccountBalance(existing.toAccountId, diff)
+          }
+        }
         set(s => ({ transactions: s.transactions.map(t => t.id === id ? { ...t, ...updates } : t) }))
         get().refreshDerivedData()
       },
@@ -233,6 +242,21 @@ export const useStore = create(
           throw new Error('Masih dipakai transaksi/budget')
         await deleteRecord(get().user?.uid || 'local', 'categories', id)
         set(s => ({ categories: s.categories.filter(c => c.id !== id) }))
+      },
+
+      // Pindahkan semua transaksi (termasuk dari sub-kategori) ke kategori lain
+      moveCategory: async (fromId, toId) => {
+        const { user, categories, transactions } = get()
+        const uid = user?.uid || 'local'
+        const ids = new Set([fromId, ...categories.filter(c => c.parentId === fromId).map(c => c.id)])
+        const targets = transactions.filter(t => ids.has(t.categoryId))
+        for (const t of targets) {
+          const { synced, ...rest } = t
+          await pushRecord(uid, 'transactions', { ...rest, categoryId: toId })
+        }
+        set(s => ({ transactions: s.transactions.map(t => ids.has(t.categoryId) ? { ...t, categoryId: toId } : t) }))
+        get().refreshDerivedData()
+        return targets.length
       },
 
       // ─── DERIVED DATA ─────────────────────────────────────

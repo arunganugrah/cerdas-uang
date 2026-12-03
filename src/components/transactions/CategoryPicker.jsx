@@ -8,6 +8,7 @@ export default function CategoryPicker({ type, selected, onSelect, onClose }) {
   const [expandedParent, setExpandedParent] = useState(null)
 
 const filtered = categories.filter(c =>
+  !c.hidden &&
   (c.type === type || (type === 'expense' && c.type === 'saving')) &&
   c.name.toLowerCase().includes(search.toLowerCase())
 )

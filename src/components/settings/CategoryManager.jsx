@@ -1,12 +1,14 @@
 import { useState } from 'react'
-import { Plus, Edit3, Trash2, X } from 'lucide-react'
+import { Plus, Edit3, Trash2, X, ArrowRightLeft, Eye, EyeOff } from 'lucide-react'
 import toast from 'react-hot-toast'
 import { useStore } from '../../stores/useStore'
 
 const EMPTY = { name: '', icon: '📁', type: 'expense', parentId: '', color: '#10b981' }
 
 export default function CategoryManager() {
-  const { categories, addCategory, updateCategory, deleteCategory } = useStore()
+  const { categories, transactions, addCategory, updateCategory, deleteCategory, moveCategory } = useStore()
+  const [moveFrom, setMoveFrom] = useState(null)
+  const [moveTo, setMoveTo] = useState('')
   const [form, setForm] = useState(null)
   const [editId, setEditId] = useState(null)
 
@@ -40,13 +42,15 @@ export default function CategoryManager() {
       </div>
       <div className="card divide-y divide-cu-border/50">
         {list.map(c => (
-          <div key={c.id} className={`flex items-center gap-3 px-4 py-3 ${c.parentId ? 'pl-10' : ''}`}>
+          <div key={c.id} className={`flex items-center gap-3 px-4 py-3 ${c.parentId ? 'pl-10' : ''}${c.hidden ? 'opacity-40' : ''}`}>
             <span className="text-xl">{c.icon}</span>
             <div className="flex-1 min-w-0">
               <div className="text-cu-text text-sm truncate">{c.name}</div>
               <div className="text-cu-muted text-xs">{c.type === 'expense' ? 'Keluar' : c.type === 'income' ? 'Masuk' : 'Alokasi'}{c.parentId ? ' · sub-kategori' : ''}</div>
             </div>
             <button onClick={() => { setEditId(c.id); setForm({ ...EMPTY, ...c, parentId: c.parentId || '' }) }} className="p-2 text-cu-muted hover:text-emerald-500"><Edit3 size={15} /></button>
+            <button onClick={() => { setMoveFrom(c); setMoveTo('') }} className="p-2 text-cu-muted hover:text-blue-500" title="Pindahkan transaksi"><ArrowRightLeft size={15} /></button>
+            <button onClick={() => updateCategory(c.id, { hidden: !c.hidden })} className="p-2 text-cu-muted hover:text-amber-500" title={c.hidden ? 'Tampilkan' : 'Sembunyikan'}>{c.hidden ? <Eye size={15} /> : <EyeOff size={15} />}</button>
             {isCustom(c) && <button onClick={() => remove(c)} className="p-2 text-cu-muted hover:text-rose-500"><Trash2 size={15} /></button>}
           </div>
         ))}
@@ -81,6 +85,29 @@ export default function CategoryManager() {
           </div>
         </div>
       )}
+      {moveFrom && (() => {
+        const ids = [moveFrom.id, ...categories.filter(c => c.parentId === moveFrom.id).map(c => c.id)]
+        const count = transactions.filter(t => ids.includes(t.categoryId)).length
+        const isInc = moveFrom.type === 'income'
+        const targets = categories.filter(c => !ids.includes(c.id) && !c.hidden && (isInc ? c.type === 'income' : c.type !== 'income'))
+        return (
+          <div className="fixed inset-0 z-50 flex items-end justify-center">
+            <div className="absolute inset-0 bg-black/60" onClick={() => setMoveFrom(null)} />
+            <div className="relative w-full max-w-lg bg-cu-surface rounded-t-3xl border border-cu-border p-6 animate-slide-up space-y-4">
+              <h3 className="font-semibold text-cu-text text-lg">Pindahkan Transaksi</h3>
+              <p className="text-cu-subtext text-sm">{count} transaksi dari <b className="text-cu-text">{moveFrom.icon} {moveFrom.name}</b> (termasuk sub-kategorinya) akan dipindah ke:</p>
+              <select className="input-field" value={moveTo} onChange={e => setMoveTo(e.target.value)}>
+                <option value="">Pilih kategori tujuan...</option>
+                {targets.map(c => <option key={c.id} value={c.id}>{c.parentId ? '— ' : ''}{c.icon} {c.name}</option>)}
+              </select>
+              <div className="flex gap-3">
+                <button onClick={() => setMoveFrom(null)} className="btn-secondary flex-1">Batal</button>
+                <button disabled={!moveTo} onClick={async () => { const n = await moveCategory(moveFrom.id, moveTo); toast.success(`${n} transaksi dipindahkan`); setMoveFrom(null) }} className="btn-primary flex-1 disabled:opacity-50">Pindahkan</button>
+              </div>
+            </div>
+          </div>
+        )
+      })()}
     </div>
   )
 }

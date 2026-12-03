@@ -20,7 +20,7 @@ export default function BudgetPage() {
   const totalBudgeted = activeBudgets.reduce((s, b) => s + b.amount, 0)
   const totalSpent = activeBudgets.reduce((s, b) => s + (b.spent || 0), 0)
 
-  const parentCategories = categories.filter(c => (c.type === 'expense' || c.type === 'saving') && !c.parentId)
+  const parentCategories = categories.filter(c => (c.type === 'expense' || c.type === 'saving') && !c.parentId && !c.hidden)
 
   const handleAdd = async () => {
     if (!form.categoryId || !form.amount) return toast.error('Lengkapi data budget')
