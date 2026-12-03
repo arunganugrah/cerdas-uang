@@ -13,9 +13,10 @@ export default function CategoryManager() {
   const [editId, setEditId] = useState(null)
 
   const isCustom = (c) => String(c.id).startsWith('cat_')
-  const list = categories.filter(c => !c.parentId).flatMap(p => [p, ...categories.filter(c => c.parentId === p.id)])
+  const visible = categories.filter(c => !c.deleted)
+  const list = visible.filter(c => !c.parentId).flatMap(p => [p, ...visible.filter(c => c.parentId === p.id)])
   const lockStruct = !!editId && !String(editId).startsWith('cat_')
-  const parents = categories.filter(c => !c.parentId && c.type === form?.type)
+const parents = categories.filter(c => !c.parentId && !c.deleted && c.type === form?.type)
 
   const close = () => { setForm(null); setEditId(null) }
 
@@ -29,7 +30,7 @@ export default function CategoryManager() {
   }
 
   const remove = async (c) => {
-    if (!confirm(`Hapus kategori "${c.name}"?`)) return
+    if (!confirm(`Hapus kategori "${c.name}"${c.parentId ? '' : ' beserta sub-kategorinya'}?`)) return
     try { await deleteCategory(c.id); toast.success('Kategori dihapus') }
     catch (e) { toast.error(e.message) }
   }
@@ -51,7 +52,7 @@ export default function CategoryManager() {
             <button onClick={() => { setEditId(c.id); setForm({ ...EMPTY, ...c, parentId: c.parentId || '' }) }} className="p-2 text-cu-muted hover:text-emerald-500"><Edit3 size={15} /></button>
             <button onClick={() => { setMoveFrom(c); setMoveTo('') }} className="p-2 text-cu-muted hover:text-blue-500" title="Pindahkan transaksi"><ArrowRightLeft size={15} /></button>
             <button onClick={() => updateCategory(c.id, { hidden: !c.hidden })} className="p-2 text-cu-muted hover:text-amber-500" title={c.hidden ? 'Tampilkan' : 'Sembunyikan'}>{c.hidden ? <Eye size={15} /> : <EyeOff size={15} />}</button>
-            {isCustom(c) && <button onClick={() => remove(c)} className="p-2 text-cu-muted hover:text-rose-500"><Trash2 size={15} /></button>}
+            <button onClick={() => remove(c)} className="p-2 text-cu-muted hover:text-rose-500"><Trash2 size={15} /></button>
           </div>
         ))}
       </div>
@@ -102,7 +103,7 @@ export default function CategoryManager() {
               </select>
               <div className="flex gap-3">
                 <button onClick={() => setMoveFrom(null)} className="btn-secondary flex-1">Batal</button>
-                <button disabled={!moveTo} onClick={async () => { const n = await moveCategory(moveFrom.id, moveTo); toast.success(`${n} transaksi dipindahkan`); setMoveFrom(null) }} className="btn-primary flex-1 disabled:opacity-50">Pindahkan</button>
+                <button disabled={!moveTo} onClick={async () => { try { const n = await moveCategory(moveFrom.id, moveTo); toast.success(`${n} transaksi dipindahkan`) } catch (e) { toast.error('Gagal memindahkan: ' + e.message) } setMoveFrom(null) }} className="btn-primary flex-1 disabled:opacity-50">Pindahkan</button>
               </div>
             </div>
           </div>

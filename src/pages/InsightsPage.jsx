@@ -75,7 +75,7 @@ export default function InsightsPage() {
 
   // --- TREEMAP DATA ---
   const treemapData = useMemo(() => {
-    const parentCats = categories.filter(c => !c.parentId && c.type === filterType)
+    const parentCats = categories.filter(c => !c.parentId && !c.hidden && c.type === filterType)
     return parentCats.map(cat => {
       const children = categories.filter(c => c.parentId === cat.id)
       const catTxns = transactions.filter(t => t.type === filterType && (t.categoryId === cat.id || children.some(ch => ch.id === t.categoryId)))

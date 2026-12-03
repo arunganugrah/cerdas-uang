@@ -236,26 +236,37 @@ export const useStore = create(
       },
 
       deleteCategory: async (id) => {
-        const { categories, transactions, budgets } = get()
-        if (categories.some(c => c.parentId === id)) throw new Error('Masih punya sub-kategori')
-        if (transactions.some(t => t.categoryId === id) || budgets.some(b => b.categoryId === id))
-          throw new Error('Masih dipakai transaksi/budget')
-        await deleteRecord(get().user?.uid || 'local', 'categories', id)
-        set(s => ({ categories: s.categories.filter(c => c.id !== id) }))
+        const { user, categories } = get()
+        const uid = user?.uid || 'local'
+        const family = [id, ...categories.filter(c => c.parentId === id).map(c => c.id)]
+        const used = await localDB.transactions.filter(t => family.includes(t.categoryId)).count()
+        if (used > 0) throw new Error(`Masih dipakai ${used} transaksi. Pindahkan dulu dengan tombol ⇄`)
+        const usedBudget = await localDB.budgets.filter(b => family.includes(b.categoryId)).count()
+        if (usedBudget > 0) throw new Error('Masih dipakai budget. Hapus budgetnya dulu')
+        for (const fid of family) {
+          const cat = categories.find(c => c.id === fid)
+          if (String(fid).startsWith('cat_')) await deleteRecord(uid, 'categories', fid)
+          else await pushRecord(uid, 'categories', { ...cat, hidden: true, deleted: true })
+        }
+        set(s => ({
+          categories: s.categories.flatMap(c => {
+            if (!family.includes(c.id)) return [c]
+            return String(c.id).startsWith('cat_') ? [] : [{ ...c, hidden: true, deleted: true }]
+          })
+        }))
       },
 
       // Pindahkan semua transaksi (termasuk dari sub-kategori) ke kategori lain
       moveCategory: async (fromId, toId) => {
-        const { user, categories, transactions } = get()
-        const uid = user?.uid || 'local'
-        const ids = new Set([fromId, ...categories.filter(c => c.parentId === fromId).map(c => c.id)])
-        const targets = transactions.filter(t => ids.has(t.categoryId))
+        const uid = get().user?.uid || 'local'
+        const cats = await localDB.categories.toArray()
+        const ids = new Set([fromId, ...cats.filter(c => c.parentId === fromId).map(c => c.id)])
+        const targets = await localDB.transactions.filter(t => ids.has(t.categoryId)).toArray()
         for (const t of targets) {
           const { synced, ...rest } = t
           await pushRecord(uid, 'transactions', { ...rest, categoryId: toId })
         }
-        set(s => ({ transactions: s.transactions.map(t => ids.has(t.categoryId) ? { ...t, categoryId: toId } : t) }))
-        get().refreshDerivedData()
+        await get().loadAllData()
         return targets.length
       },
 

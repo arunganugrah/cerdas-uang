@@ -86,6 +86,7 @@ export default function TransactionsPage() {
           {!compact && (
             <div className="text-cu-muted text-xs flex items-center gap-1.5 mt-0.5">
               <span>{formatDate(txn.date, 'time')}</span>
+              {cat && <><span>·</span><span>{cat.name}</span></>}
               {acc && <><span>·</span><span>{acc.name}</span></>}
               {txn.tags?.length > 0 && <><span>·</span><span className="text-emerald-400">{txn.tags[0]}</span></>}
             </div>
